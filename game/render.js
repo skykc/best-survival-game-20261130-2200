@@ -14,6 +14,7 @@ const GAUGE_COLORS = {
 export function render(state, ctx) {
   const W = CONFIG.viewWidth, H = CONFIG.viewHeight;
   const cam = state.camera;
+  state._labels = []; // label placement registry, reset every frame
   ctx.save();
   ctx.fillStyle = skyColor(state);
   ctx.fillRect(0, 0, W, H);
@@ -29,6 +30,22 @@ export function render(state, ctx) {
   ctx.restore();
   drawHUD(ctx, state);
   drawFloaters(ctx, state);
+}
+
+// Labels share one placement registry per frame: a later label shifts up until
+// it clears every label already placed, so DEER / WOLF / fire labels never stack.
+function placeLabel(ctx, state, text, x, y) {
+  const w = ctx.measureText(text).width;
+  const h = 14;
+  const placed = state._labels || (state._labels = []);
+  let yy = y;
+  for (let guard = 0; guard < 4; guard++) {
+    const hit = placed.some((r) => x < r.x + r.w + 4 && x + w + 4 > r.x && yy - h < r.y + 2 && yy + 2 > r.y - h);
+    if (!hit) break;
+    yy -= 16;
+  }
+  placed.push({ x, y: yy, w, h });
+  ctx.fillText(text, x, yy);
 }
 
 function drawGround(ctx, state, cam) {
@@ -113,7 +130,7 @@ function drawShelter(ctx, x, y, state) {
   ctx.fillRect(x - 12, y - 28, 24, 28);
   ctx.fillStyle = '#e8d9b0';
   ctx.font = 'bold 12px sans-serif';
-  ctx.fillText('SHELTER', x - 26, y - 66);
+  placeLabel(ctx, state, 'SHELTER', x - 26, y - 66);
 }
 
 function drawTent(ctx, x, y) {
@@ -142,7 +159,7 @@ function drawFire(ctx, x, y, state) {
   ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#e8d9b0';
   ctx.font = 'bold 12px sans-serif';
-  ctx.fillText('CAMPFIRE — warm + light + cook (F)', x - 78, y + 30);
+  placeLabel(ctx, state, 'CAMPFIRE — warm + light + cook (F)', x - 78, y + 30);
 }
 
 function drawSmoker(ctx, x, y) {
@@ -237,7 +254,7 @@ function drawAnimals(ctx, state, cam) {
     ctx.stroke();
     ctx.fillStyle = '#e8d9b0';
     ctx.font = 'bold 11px sans-serif';
-    ctx.fillText('DEER', x - 12, y - 36);
+    placeLabel(ctx, state, 'DEER', x - 12, y - 36);
   }
   for (const w of state.world.wolves) {
     const x = w.x - cam.x, y = w.y - cam.y;
@@ -248,11 +265,20 @@ function drawAnimals(ctx, state, cam) {
     ctx.beginPath(); ctx.arc(x + 20, y - 10, 9, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.moveTo(x + 14, y - 16); ctx.lineTo(x + 12, y - 26); ctx.lineTo(x + 18, y - 18); ctx.closePath(); ctx.fill();
     ctx.beginPath(); ctx.moveTo(x + 22, y - 16); ctx.lineTo(x + 22, y - 26); ctx.lineTo(x + 26, y - 18); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#ff3b30';
-    ctx.beginPath(); ctx.arc(x + 22, y - 12, 2, 0, Math.PI * 2); ctx.fill();
+    // Eyes: two glowing dots at night so the threat reads in the dark.
+    if (state.isNight) {
+      ctx.fillStyle = 'rgba(255,60,40,0.35)';
+      ctx.beginPath(); ctx.arc(x + 20, y - 12, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ff5040';
+      ctx.beginPath(); ctx.arc(x + 17, y - 12, 2.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(x + 24, y - 12, 2.5, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.fillStyle = '#ff3b30';
+      ctx.beginPath(); ctx.arc(x + 22, y - 12, 2, 0, Math.PI * 2); ctx.fill();
+    }
     ctx.fillStyle = '#e8d9b0';
     ctx.font = 'bold 12px sans-serif';
-    ctx.fillText('WOLF', x - 16, y - 30);
+    placeLabel(ctx, state, 'WOLF', x - 16, y - 30);
     if (w.hp < 30) {
       ctx.fillStyle = '#3d2b1a'; ctx.fillRect(x - 16, y - 40, 32, 4);
       ctx.fillStyle = '#e0524d'; ctx.fillRect(x - 16, y - 40, 32 * (w.hp / 30), 4);
@@ -336,12 +362,13 @@ function drawLighting(ctx, state, cam) {
 
 function drawRain(ctx, state, cam) {
   if (state.weather.rain <= 0) return;
-  ctx.strokeStyle = 'rgba(180,200,230,0.55)';
+  const storm = state.weather.storm;
+  ctx.strokeStyle = storm ? 'rgba(180,200,230,0.75)' : 'rgba(180,200,230,0.55)';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   for (const d of state.weather.drops) {
     ctx.moveTo(d.x - cam.x, d.y - cam.y);
-    ctx.lineTo(d.x - cam.x - 4, d.y - cam.y + 16);
+    ctx.lineTo(d.x - cam.x - 4, d.y - cam.y + (storm ? 24 : 16));
   }
   ctx.stroke();
 }
@@ -495,6 +522,20 @@ function drawHUD(ctx, state) {
     ctx.strokeRect((W - dw) / 2, 150, dw, 30);
     ctx.fillStyle = '#ffd23c';
     ctx.fillText(decision, (W - dw) / 2 + 12, 170);
+  }
+
+  // Threat banner: wolves close at night — the danger reads as a number, not a mood.
+  const nearWolf = state.isNight && state.world.wolves.some((w) => Math.hypot(w.x - p.x, w.y - p.y) < 520);
+  if (nearWolf && !state.craftingOpen) {
+    ctx.font = 'bold 15px sans-serif';
+    const warn = 'WOLVES NEAR — stay by the fire!';
+    const ww = ctx.measureText(warn).width + 24;
+    ctx.fillStyle = 'rgba(60,10,8,0.88)';
+    ctx.fillRect((W - ww) / 2, 188, ww, 30);
+    ctx.strokeStyle = '#ff5040';
+    ctx.strokeRect((W - ww) / 2, 188, ww, 30);
+    ctx.fillStyle = '#ff8a7a';
+    ctx.fillText(warn, (W - ww) / 2 + 12, 208);
   }
 
   if (state.craftingOpen) drawCrafting(ctx, state);

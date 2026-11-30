@@ -31,6 +31,21 @@ function addWolvesNear(state, n, dist) {
   }
 }
 
+// Keep deer and wolves apart in staged shots so their bodies and labels never stack.
+function separateAnimals(state, minDist) {
+  for (const d of state.world.deer) {
+    for (const w of state.world.wolves) {
+      const dx = d.x - w.x, dy = d.y - w.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < minDist) {
+        const l = dist || 1;
+        d.x = w.x + (dx / l) * minDist;
+        d.y = w.y + (dy / l) * minDist;
+      }
+    }
+  }
+}
+
 function setClock(state, day, hour) {
   state.day = day;
   state.clockHour = hour;
@@ -63,6 +78,7 @@ export function setupShot(state, shot) {
     const tree = state.world.trees.find((t) => Math.hypot(t.x - c.x, t.y - c.y) < 400);
     if (tree) { tree.x = c.x + 60; tree.y = c.y - 30; tree.hp = 1; }
     addWolvesNear(state, 1, 430);
+    separateAnimals(state, 160);
     p.hunger = 68; p.thirst = 74; p.warmth = 92; p.energy = 81;
     state.radioShown = ['VALE RADIO: "Wolves hunt after dark. Keep a fire between you and the trees. — Mara"'];
     state.log = ['Pine felled: +3 Wood. The Vale thins a little.', 'Berry picked. 2 left on this bush.'];
@@ -74,6 +90,8 @@ export function setupShot(state, shot) {
     addFire(state, -120, 60);
     addShelter(state, 200, -60);
     addWolvesNear(state, 3, 300);
+    separateAnimals(state, 160);
+    state.world.wolves[0].hp = 18; // a wounded wolf, so its HP bar reads in the shot
     p.warmth = 34; p.hunger = 41; p.thirst = 52; p.energy = 48; p.hp = 76;
     state.radioShown = [
       'VALE RADIO: "A storm is coming over the ridge. Shelter is not optional. — Mara"',
@@ -102,6 +120,16 @@ export function setupShot(state, shot) {
     addFire(state, -140, 70);
     addShelter(state, 180, -50);
     addWolvesNear(state, 1, 480);
+    separateAnimals(state, 160);
+    // A flash caught in the frame + a full sky of rain: the storm must read at a glance.
+    state.weather.lightning = 0.35;
+    for (let i = 0; i < 140; i++) {
+      state.weather.drops.push({
+        x: state.camera.x + Math.random() * 1280,
+        y: state.camera.y + Math.random() * 800,
+        vx: -60, vy: 700 + Math.random() * 200,
+      });
+    }
     p.hunger = 12; p.thirst = 38; p.warmth = 29; p.energy = 36; p.hp = 58;
     state.radioShown = ['VALE RADIO: "Last storm of the week tonight. Hold the fire. Hold on. — Mara"'];
     state.log = ['STORM: rain hammers the Vale. Warmth is falling fast!', 'You drink from the river — raw.'];

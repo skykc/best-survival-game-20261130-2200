@@ -77,14 +77,18 @@ export function advanceClock(state, dt) {
 // 0 = noon brightness, 1 = pitch night. Used by the renderer for the light overlay.
 export function darkness(state) {
   const h = state.clockHour;
-  if (h >= 7 && h < 17) return 0.08;
-  if (h >= 17 && h < 20) return 0.08 + ((h - 17) / 3) * 0.55; // dusk
-  if (h >= 20 || h < 5) return 0.78;
-  return 0.78 - ((h - 5) / 2) * 0.7; // dawn
+  let d;
+  if (h >= 7 && h < 17) d = 0.08;
+  else if (h >= 17 && h < 20) d = 0.08 + ((h - 17) / 3) * 0.55; // dusk
+  else if (h >= 20 || h < 5) d = 0.78;
+  else d = 0.78 - ((h - 5) / 2) * 0.7; // dawn
+  if (state.weather.storm) d = Math.min(0.92, d + 0.25); // storm clouds darken the vale
+  return d;
 }
 
 export function skyColor(state) {
   const h = state.clockHour;
+  if (state.weather.storm) return (h >= 20 || h < 5) ? '#141a2e' : '#46536a'; // storm grey, never dusk orange
   if (h >= 7 && h < 17) return '#9ec98a';
   if (h >= 17 && h < 20) return '#e08a4e';
   if (h >= 20 || h < 5) return '#1c2b4a';
