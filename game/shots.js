@@ -46,6 +46,39 @@ function separateAnimals(state, minDist) {
   }
 }
 
+// Cover only: the procedurally scattered vale reads empty in the 1280x800
+// frame (the clearing is deliberately treeless and the camera sits on it).
+// Stage extra pines, bushes, rocks, herbs and animals around the clearing so
+// the first frame feels like a lived-in forest, without touching the centre
+// the player walks and chops in. Offsets are from the clearing; screen =
+// (640 + dx, 400 + dy). Keep-out: HUD panels (gauges top-left, missions
+// top-right, radio bottom-left, hotbar bottom) and the decision line.
+function densifyCover(state) {
+  const c = state.world.clearing;
+  const trees = [
+    [-560, -60, 'pine'], [-520, 140, 'pine'], [-580, -220, 'birch'],
+    [-350, -300, 'pine'], [-280, -300, 'birch'], [-60, -310, 'pine'],
+    [180, -300, 'pine'], [380, -300, 'birch'], [540, -40, 'pine'],
+    [560, 180, 'pine'], [300, 300, 'birch'], [-120, 290, 'pine'],
+  ];
+  trees.forEach(([dx, dy, kind], i) => {
+    state.world.trees.push({ x: c.x + dx, y: c.y + dy, hp: CONFIG.chopHitsTree, maxHp: CONFIG.chopHitsTree, kind, sway: (i * 1.3) % (Math.PI * 2) });
+  });
+  for (const [dx, dy] of [[-300, 180], [240, 200], [420, 120], [-420, -140], [140, -180]]) {
+    state.world.bushes.push({ x: c.x + dx, y: c.y + dy, hp: 1, maxHp: 1, berries: 3 });
+  }
+  for (const [dx, dy, size] of [[-380, 60, 22], [340, -140, 18], [-260, -280, 26], [480, 260, 20]]) {
+    state.world.rocks.push({ x: c.x + dx, y: c.y + dy, hp: CONFIG.mineHitsRock, maxHp: CONFIG.mineHitsRock, size });
+  }
+  for (const [dx, dy] of [[-200, 120], [260, -60], [-480, 170]]) {
+    state.world.herbs.push({ x: c.x + dx, y: c.y + dy, hp: 1, maxHp: 1 });
+  }
+  for (const [dx, dy] of [[-240, -80], [320, 80]]) {
+    state.world.rabbits.push({ x: c.x + dx, y: c.y + dy, vx: 0, vy: 0, hp: 5, state: 'graze', timer: 2, fleeX: 0, fleeY: 0 });
+  }
+  state.world.deer.push({ x: c.x - 460, y: c.y - 180, vx: 0, vy: 0, hp: 12, state: 'graze', timer: 2, fleeX: 0, fleeY: 0 });
+}
+
 function setClock(state, day, hour) {
   state.day = day;
   state.clockHour = hour;
@@ -78,6 +111,7 @@ export function setupShot(state, shot) {
     const tree = state.world.trees.find((t) => Math.hypot(t.x - c.x, t.y - c.y) < 400);
     if (tree) { tree.x = c.x + 60; tree.y = c.y - 30; tree.hp = 1; }
     addWolvesNear(state, 1, 430);
+    densifyCover(state);
     separateAnimals(state, 160);
     p.hunger = 68; p.thirst = 74; p.warmth = 92; p.energy = 81;
     state.radioShown = ['VALE RADIO: "Wolves hunt after dark. Keep a fire between you and the trees. — Mara"'];
